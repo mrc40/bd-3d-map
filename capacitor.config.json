@@ -1,0 +1,7 @@
+{
+  "appId": "com.bd3dmap.app",
+  "appName": "BD 3D Map",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}
