@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1a17">
+<title>BD 3D Map</title>
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#006a4e;--r:#f42a41;--bg:#0f1a17;--card:rgba(15,26,23,.92);--ink:#f3f7f5;--mut:#a9bdb6;--line:rgba(255,255,255,.12);
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 "Hind Siliguri",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+[hidden]{display:none!important}
+#map{position:fixed;inset:0;background:#8fd0ff}
+#map canvas{transition:filter 2s}
+#fx,#glow,#fog{position:fixed;inset:0;pointer-events:none;z-index:2}
+#glow{background:radial-gradient(120% 60% at 80% -10%,rgba(255,214,120,.35),transparent 60%);opacity:0;transition:opacity 2s}
+#fog{background:linear-gradient(to bottom,rgba(200,205,210,.55),rgba(200,205,210,.15));opacity:0;transition:opacity 2s}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.ib{width:48px;height:48px;border-radius:14px;display:grid;place-items:center}
+.ib svg{width:24px;height:24px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<canvas id="fx"></canvas><div id="glow"></div><div id="fog"></div>
+
+<style>
+#top{position:fixed;z-index:5;left:10px;right:10px;top:calc(var(--st) + 10px);display:flex;gap:8px;align-items:flex-start}
+#sbox{flex:1;display:flex;align-items:center;height:52px;padding:0 6px 0 14px}
+#q{flex:1;border:0;background:none;outline:none;font-size:16px;height:100%}
+#q::placeholder{color:var(--mut)}
+#results{position:fixed;z-index:6;left:10px;right:10px;top:calc(var(--st) + 68px);max-height:50vh;overflow:auto;display:none;padding:6px}
+#results button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px}
+#results button:active,#results button:focus-visible{background:rgba(255,255,255,.08)}
+#results small{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wx{position:fixed;z-index:4;left:10px;top:calc(var(--st) + 70px);display:flex;align-items:center;gap:8px;padding:6px 12px 6px 8px}
+#wx svg{width:34px;height:34px}
+#wx b{font-size:20px}
+#wx span{font-size:13px;color:var(--mut);display:block;line-height:1.1}
+</style>
+<div id="top">
+  <form id="sbox" class="card" autocomplete="off">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#a9bdb6" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="কোথায় যাবেন?" enterkeyhint="search" style="padding-left:10px">
+    <button type="button" id="btnMenu" class="ib" aria-label="সেটিংস"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </form>
+</div>
+<div id="results" class="card"></div>
+<div id="wx" class="card" hidden><svg id="wxIcon" viewBox="0 0 40 40"></svg><div><b id="wxT">–</b><span id="wxD">আবহাওয়া</span></div></div>
+
+<style>
+#rail{position:fixed;z-index:4;right:10px;top:calc(var(--st) + 74px);display:flex;flex-direction:column;gap:8px}
+#rail .ib{background:var(--card);border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.3)}
+#btnView{font-weight:700;font-size:14px}
+#btnLocate.off svg{opacity:.55}
+#btnLocate.on{background:var(--g)!important}
+#needle{transition:transform .2s}
+</style>
+<div id="rail">
+  <button id="btnView" class="ib" aria-label="ভিউ বদলান">3D</button>
+  <button id="btnCompass" class="ib" aria-label="উত্তর দিক"><svg viewBox="0 0 24 24"><g id="needle" style="transform-origin:12px 12px"><path d="M12 2l4 10h-8z" fill="#f42a41"/><path d="M12 22l-4-10h8z" fill="#dfe7e4"/></g></svg></button>
+  <button id="btnLayers" class="ib" aria-label="লেয়ার"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>
+  <button id="btnLocate" class="ib off" aria-label="আমার অবস্থান"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</div>
+
+<style>
+#speedo{position:fixed;z-index:4;left:10px;bottom:calc(var(--sb) + 14px);width:112px;height:112px;border-radius:50%;display:grid;place-items:center}
+#speedo svg{position:absolute;inset:6px;width:100px;height:100px}
+#spd{font-size:38px;font-weight:700;line-height:1}
+#speedo small{display:block;text-align:center;color:var(--mut);font-size:12px}
+#speedo.over #spd{color:var(--r)}
+#gpsDot{position:absolute;top:10px;right:16px;width:9px;height:9px;border-radius:50%;background:#666}
+#gpsDot.ok{background:#2ecc71}
+</style>
+<div id="speedo" class="card">
+  <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="7" stroke-dasharray="207 300" transform="rotate(135 50 50)" stroke-linecap="round"/><circle id="arc" cx="50" cy="50" r="44" fill="none" stroke="#2ecc71" stroke-width="7" stroke-dasharray="0 300" transform="rotate(135 50 50)" stroke-linecap="round"/></svg>
+  <div><div id="spd">০</div><small>কিমি/ঘণ্টা</small></div>
+  <i id="gpsDot"></i>
+</div>
+
+<style>
+#place,#nav{position:fixed;z-index:5;left:132px;right:10px;bottom:calc(var(--sb) + 14px);padding:12px 14px;display:none}
+#place h3{margin:0 0 2px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#place p{margin:0 0 10px;color:var(--mut);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{height:44px;padding:0 16px;border-radius:12px;background:rgba(255,255,255,.1);font-weight:600}
+.btn.pri{background:var(--g)}
+.btn.red{background:var(--r)}
+#nav{left:10px;bottom:calc(var(--sb) + 136px)}
+#navTop{display:flex;gap:12px;align-items:center}
+#navArrow{width:52px;height:52px;flex:none;border-radius:14px;background:var(--g);display:grid;place-items:center}
+#navArrow svg{width:34px;height:34px;transition:transform .3s}
+#navDist{font-size:24px;font-weight:700;line-height:1.1}
+#navText{font-size:15px;color:var(--mut)}
+#navBot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:14px}
+#navBot b{font-size:16px}
+@media (max-width:360px){#place{left:10px;bottom:calc(var(--sb) + 136px)}}
+</style>
+<div id="place" class="card">
+  <h3 id="plName">—</h3><p id="plInfo"></p>
+  <div class="row"><button id="btnGo" class="btn pri">রুট ও চলুন</button><button id="btnPlClose" class="btn">বাতিল</button></div>
+</div>
+<div id="nav" class="card">
+  <div id="navTop"><div id="navArrow"><svg id="navSvg" viewBox="0 0 24 24" fill="#fff"><path d="M12 3l6 8h-4v10h-4V11H6z"/></svg></div><div><div id="navDist">—</div><div id="navText">—</div></div></div>
+  <div id="navBot"><div><b id="navEta">—</b> <span id="navLeft"></span></div><button id="btnEnd" class="btn red">শেষ</button></div>
+</div>
+
+<style>
+#toast{position:fixed;z-index:9;left:50%;top:calc(var(--st) + 74px);transform:translateX(-50%);padding:10px 16px;max-width:86vw;text-align:center;font-weight:600;display:none}
+#toast.warn{background:rgba(160,20,35,.95)}
+#upd{position:fixed;z-index:8;left:10px;right:10px;top:calc(var(--st) + 10px);padding:12px 14px;display:none;align-items:center;gap:10px}
+#upd p{margin:0;flex:1;font-size:14px}
+#upd a{color:#fff;text-decoration:none}
+</style>
+<div id="toast" class="card"></div>
+<div id="upd" class="card"><p>নতুন ভার্সন এসেছে: <b id="updVer"></b></p><a id="updLink" class="btn pri" style="display:grid;place-items:center" href="#">ডাউনলোড</a><button id="updX" class="btn">পরে</button></div>
+
+<style>
+.sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;max-height:82vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px calc(var(--sb) + 20px);transform:translateY(105%);transition:transform .25s}
+.sheet.open{transform:none}
+.sheet h2{font-size:20px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+.sheet h4{margin:18px 0 6px;color:var(--mut);font-size:14px;font-weight:600}
+.tg{display:flex;align-items:center;justify-content:space-between;min-height:48px;border-bottom:1px solid var(--line);gap:12px}
+.tg span small{display:block;color:var(--mut);font-size:13px}
+.tg input[type=checkbox]{width:46px;height:28px;appearance:none;border-radius:14px;background:#33413c;position:relative;flex:none;transition:background .2s}
+.tg input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.tg input[type=checkbox]:checked{background:var(--g)}
+.tg input[type=checkbox]:checked::after{transform:translateX(18px)}
+.fld{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);padding:0 12px;font-size:16px}
+#shade{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.35);display:none}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat div{background:rgba(255,255,255,.06);border-radius:12px;padding:8px 10px}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:12px;color:var(--mut)}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.sheet a{color:#7fd6b4}
+</style>
+<div id="shade"></div>
+<div id="sheetLayers" class="sheet card">
+  <h2>ম্যাপে কী দেখাবে <button class="ib x" aria-label="বন্ধ">✕</button></h2>
+  <label class="tg"><span>ট্রাফিক সিগন্যাল</span><input type="checkbox" data-k="signals"></label>
+  <label class="tg"><span>ট্রাফিক পুলিশ ও থানা</span><input type="checkbox" data-k="police"></label>
+  <label class="tg"><span>স্পিড / AI / CCTV ক্যামেরা</span><input type="checkbox" data-k="cams"></label>
+  <label class="tg"><span>3D গাছ ও বন</span><input type="checkbox" data-k="trees"></label>
+  <label class="tg"><span>3D বিল্ডিং</span><input type="checkbox" data-k="buildings"></label>
+  <label class="tg"><span>পাহাড় ও উঁচু-নিচু ভূমি<small>চট্টগ্রাম, সিলেট, পার্বত্য এলাকায় বোঝা যায়</small></span><input type="checkbox" data-k="terrain"></label>
+  <label class="tg"><span>লাইভ ট্রাফিক জ্যাম<small>TomTom কী লাগবে (সেটিংসে)</small></span><input type="checkbox" data-k="traffic"></label>
+  <label class="tg"><span>বৃষ্টির রাডার<small>এখন কোথায় বৃষ্টি হচ্ছে</small></span><input type="checkbox" data-k="radar"></label>
+  <label class="tg"><span>আবহাওয়ার ইফেক্ট<small>বৃষ্টি পড়া, রোদ, কুয়াশা, রাত</small></span><input type="checkbox" data-k="wxfx"></label>
+  <p class="note">সিগন্যাল, পুলিশ, ক্যামেরা ও গাছের তথ্য আসে OpenStreetMap থেকে। জুম করে কাছে গেলে লোড হয়। যেখানে কেউ ম্যাপ করেনি, সেখানে দেখাবে না।</p>
+</div>
+<div id="sheetSet" class="sheet card">
+  <h2>সেটিংস <button class="ib x" aria-label="বন্ধ">✕</button></h2>
+  <h4>এই যাত্রা</h4>
+  <div class="stat"><div><b id="stDist">০</b><span>কিমি</span></div><div><b id="stMax">০</b><span>সর্বোচ্চ কিমি/ঘ</span></div><div><b id="stAvg">০</b><span>গড় কিমি/ঘ</span></div></div>
+  <div class="row" style="margin-top:8px"><button id="btnTripReset" class="btn">যাত্রা রিসেট</button><button id="btnTrail" class="btn">পথের দাগ মুছুন</button></div>
+  <h4>স্পিড সতর্কতা (কিমি/ঘণ্টা)</h4>
+  <input id="inLimit" class="fld" type="number" inputmode="numeric" min="10" max="200">
+  <label class="tg"><span>ভয়েস গাইড (বাংলা)</span><input type="checkbox" data-k="voice"></label>
+  <label class="tg"><span>স্ক্রিন সবসময় চালু রাখুন</span><input type="checkbox" data-k="awake"></label>
+  <h4>লাইভ ট্রাফিক (TomTom API কী)</h4>
+  <input id="inTT" class="fld" type="text" placeholder="এখানে কী পেস্ট করুন" autocapitalize="off" spellcheck="false">
+  <p class="note">ফ্রি কী পাবেন <a href="https://developer.tomtom.com/">developer.tomtom.com</a> থেকে (দিনে ২,৫০০ রিকোয়েস্ট ফ্রি)। বাংলাদেশে সব রাস্তায় লাইভ ডাটা নাও থাকতে পারে।</p>
+  <h4>পরীক্ষা</h4>
+  <div class="row"><button id="btnDemo" class="btn">ডেমো ড্রাইভ চালান</button></div>
+  <p class="note">গন্তব্য বাছাই করে ডেমো চালালে গাড়ি ছাড়াই নেভিগেশন দেখতে পারবেন।</p>
+  <h4>অ্যাপ</h4>
+  <div class="row" style="align-items:center"><span id="ver" style="flex:1;color:var(--mut)"></span><button id="btnUpd" class="btn pri">আপডেট চেক</button></div>
+  <p class="note">ম্যাপ © OpenStreetMap অবদানকারী, OpenFreeMap · রুট OSRM · আবহাওয়া Open-Meteo · রাডার RainViewer</p>
+</div>
+
+<script src="version.js"></script>
+<script src="lib/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
