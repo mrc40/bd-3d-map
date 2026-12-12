@@ -1,0 +1,6 @@
+node_modules/
+android/
+www/lib/
+keystore/*.keystore
+aligned.apk
+*.apk
