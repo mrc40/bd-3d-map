@@ -1,0 +1,18 @@
+{
+  "name": "bd-3d-map",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D navigation map of Bangladesh",
+  "scripts": {
+    "lib": "mkdir -p www/lib && cp node_modules/maplibre-gl/dist/maplibre-gl.js node_modules/maplibre-gl/dist/maplibre-gl.css www/lib/"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/cli": "8.7.1",
+    "@capacitor/core": "8.7.1",
+    "@capacitor-community/keep-awake": "8.0.1",
+    "@capacitor-community/text-to-speech": "8.0.2",
+    "maplibre-gl": "5.22.0"
+  }
+}
